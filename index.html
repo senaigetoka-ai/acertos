@@ -23,7 +23,7 @@ label{display:flex;justify-content:space-between;align-items:center;gap:8px;padd
 .tot{border:2px solid var(--ac);border-radius:12px;background:var(--card);padding:12px 16px;margin-top:16px}
 nav{display:flex;gap:6px;margin:12px 0}nav button{flex:1}nav .on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .it{border:1px solid var(--ln);border-radius:10px;background:var(--card);padding:10px;margin-bottom:8px}
-.er{color:var(--bad)}.top{display:flex;justify-content:space-between;align-items:center}
+#msg{margin:10px 0 0;padding:12px;border-radius:10px;font-weight:600}#msg:empty{display:none}#msg.ok{background:var(--ac);color:#fff}#msg.er{border:2px solid var(--bad);color:var(--bad)}.er{color:var(--bad)}.top{display:flex;justify-content:space-between;align-items:center}
 </style>
 </head>
 <body>
@@ -84,6 +84,7 @@ const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const cent=v=>Math.round((+v||0)*100);
 const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 let rotas=[],admin=false,R=null,E={},D=[],calc={};
+const aviso=(t,ok)=>{const m=$('msg');m.textContent=t;m.className=t?(ok?'ok':'er'):''};
 
 async function init(){const{data:{session}}=await sb.auth.getSession();session?entrar():$('login').hidden=false}
 $('lf').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});if(error)$('le').textContent='E-mail ou senha incorretos.';else entrar()};
@@ -112,7 +113,7 @@ function aba(a){
 // ---------- Acerto ----------
 async function abrir(){
  R=rotas.find(r=>r.id===$('rota').value);E={};D=[];
- ['vg','din','pix','obs'].forEach(k=>$(k).value='');$('msg').textContent='';
+ ['vg','din','pix','obs'].forEach(k=>$(k).value='');aviso('');
  if(!R){$('info').textContent='Nenhuma rota cadastrada.';$('esp').innerHTML='';desenhar();return}
  $('info').textContent=`Serviço ${brl(cent(R.servico))} · comissão ${R.comissao}%`+(R.praca?` · ${R.praca}`:'');
  const{data:a}=await sb.from('acertos').select('*').eq('rota_id',R.id).eq('data',$('data').value).maybeSingle();
@@ -139,15 +140,18 @@ $('desc').onclick=e=>{const y=e.target.dataset.y;if(y!==undefined){D.splice(+y,1
 $('addd').onclick=()=>{D.push({t:'',v:'',f:''});desenhar()};
 $('desc').onchange=e=>{const f=e.target.files&&e.target.files[0],j=e.target.dataset.j;if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);D[j].f=c.toDataURL('image/jpeg',.7);desenhar()};im.src=rd.result};rd.readAsDataURL(f)};
 $('salvar').onclick=async()=>{
- if(!R||!calc.q){$('msg').textContent='Digite as vendas antes de salvar.';return}
- if($('din').value===''&&$('pix').value===''){$('msg').textContent='Informe o dinheiro ou o Pix recebido.';return}
- if(!$('preco').value){$('msg').textContent='Informe o preço da cartela.';return}
+ if(!R||!calc.q){aviso('Digite as vendas antes de salvar.');return}
+ if($('din').value===''&&$('pix').value===''){aviso('Informe o dinheiro ou o Pix recebido.');return}
+ if(!$('preco').value){aviso('Informe o preço da cartela.');return}
  $('salvar').disabled=true;
  const row={rota_id:R.id,data:$('data').value,preco:+$('preco').value,vendas:+$('vg').value||0,especiais:calc.esp,descontos:D,obs:$('obs').value.trim()||null,dinheiro:+$('din').value||0,pix:+$('pix').value||0,servico:R.servico,comissao:R.comissao,a_entregar:calc.dever/100,diferenca:calc.dif/100};
  const{error}=await sb.from('acertos').upsert(row,{onConflict:'rota_id,data'});
  $('salvar').disabled=false;
- if(error){$('msg').textContent='Não salvou: '+error.message;return}
- localStorage.setItem('preco',$('preco').value);$('msg').textContent='Acerto salvo.';
+ if(error){aviso('NÃO SALVOU: '+error.message);return}
+ localStorage.setItem('preco',$('preco').value);
+ const nome=R.nome,d=calc.dif,res=d===0?'bateu':(d<0?'faltam ':'sobram ')+brl(Math.abs(d)),sel=$('rota'),i=sel.selectedIndex;
+ if(i<sel.options.length-1)sel.selectedIndex=i+1;
+ await abrir();aviso('✔ Acerto salvo: '+nome+' ('+res+'). Tela pronta para a próxima rota.',true);window.scrollTo(0,0);
 };
 
 // ---------- Fechamento do sábado ----------
