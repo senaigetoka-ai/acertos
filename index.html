@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f6b4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Super Minas - Acertos</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--tx:#14261f;--mu:#566b62;--ln:#d3ded8;--ac:#0f6b4f;--bad:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101815;--card:#18231f;--tx:#e8f0ec;--mu:#9db1a8;--ln:#31413a;--ac:#2f9e79;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main,#login{max-width:640px;margin:auto;padding:16px}
+h1{font-size:1.3rem;margin:0}h2{font-size:1.05rem;margin:22px 0 8px}p{margin:0 0 10px;color:var(--mu)}
+input,select,button,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:9px;min-width:0}
+button{cursor:pointer}.p{background:var(--ac);color:#fff;border:0;font-weight:600;width:100%;margin-top:12px}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0}label input,label select{width:150px;text-align:right}
+.row{display:grid;grid-template-columns:1fr 70px 70px 40px;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--ln)}
+.big{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.tot{border:2px solid var(--ac);border-radius:12px;background:var(--card);padding:12px 16px;margin-top:16px}
+nav{display:flex;gap:6px;margin:12px 0}nav button{flex:1}nav .on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.it{border:1px solid var(--ln);border-radius:10px;background:var(--card);padding:10px;margin-bottom:8px}
+.er{color:var(--bad)}.top{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+<h1>Super Minas</h1><p>Entre com o e-mail e a senha que o administrador criou.</p>
+<form id="lf"><label>E-mail<input id="em" type="email" required autocomplete="username"></label>
+<label>Senha<input id="pw" type="password" required autocomplete="current-password"></label>
+<button class="p">Entrar</button><p class="er" id="le"></p></form>
+</div>
+
+<main id="app" hidden>
+<div class="top"><h1>Acertos</h1><button id="sair">Sair</button></div>
+<nav><button data-a="acerto">Acerto</button><button data-a="sabado">Fechamento</button><button data-a="rotas" id="tabRotas">Rotas</button></nav>
+
+<section id="v-acerto">
+<label>Data<input id="data" type="date"></label>
+<label>Rota<select id="rota"></select></label>
+<label>Preço da cartela (R$)<input id="preco" type="number" min="0" step="0.01" inputmode="decimal"></label>
+<p id="info"></p>
+<h2>Vendas</h2>
+<label>Vendas da rota<input id="vg" type="number" min="0" step="1" inputmode="numeric"></label>
+<div id="esp"></div>
+<h2>Descontos e observações</h2>
+<p>Gastos do motoboy com nota. O valor é abatido do que ele deve entregar.</p>
+<div id="desc"></div><button id="addd">Adicionar desconto</button>
+<label style="display:block;margin-top:8px">Observações<textarea id="obs" rows="3" style="width:100%;margin-top:4px"></textarea></label>
+<div class="tot"><div id="res"></div><div>Valor a entregar</div><div class="big" id="dever"></div></div>
+<h2>O que o motoboy entregou</h2>
+<label>Dinheiro (R$)<input id="din" type="number" min="0" step="0.01" inputmode="decimal"></label>
+<label>Pix (R$)<input id="pix" type="number" min="0" step="0.01" inputmode="decimal"></label>
+<div class="big" id="dif" aria-live="polite"></div>
+<button class="p" id="salvar">Salvar acerto</button><p id="msg" aria-live="polite"></p>
+</section>
+
+<section id="v-sabado" hidden>
+<label>Data<input id="sdata" type="date"></label>
+<div id="sres"></div>
+</section>
+
+<section id="v-rotas" hidden>
+<h2>Nova rota</h2>
+<form id="rf">
+<label>Nome<input name="nome" required style="text-align:left"></label>
+<label>Praça<input name="praca" placeholder="Santa Rita" style="text-align:left"></label>
+<label>Motoboy<input name="motoboy" style="text-align:left"></label>
+<label>Serviço do motoboy (R$)<input name="servico" type="number" min="0" step="0.01" required></label>
+<label>Comissão padrão (%)<input name="comissao" type="number" min="0" max="100" step="0.5" value="10" required></label>
+<button class="p">Cadastrar rota</button></form>
+<h2>Rotas cadastradas</h2><div id="lrotas"></div>
+</section>
+</main>
+
+<script>
+const sb=supabase.createClient('https://mpyouglsbruukrwpdszb.supabase.co','sb_publishable_4oy5gG7Kl2tlp7bxufbzOA_7zLOxo78');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const cent=v=>Math.round((+v||0)*100);
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let rotas=[],admin=false,R=null,E={},D=[],calc={};
+
+async function init(){const{data:{session}}=await sb.auth.getSession();session?entrar():$('login').hidden=false}
+$('lf').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});if(error)$('le').textContent='E-mail ou senha incorretos.';else entrar()};
+$('sair').onclick=async()=>{await sb.auth.signOut();location.reload()};
+async function entrar(){
+ $('login').hidden=true;$('app').hidden=false;
+ const{data:{user}}=await sb.auth.getUser();
+ const{data:p}=await sb.from('perfis').select('papel').eq('id',user.id).maybeSingle();
+ admin=p?.papel==='admin';$('tabRotas').hidden=!admin;
+ $('data').value=$('sdata').value=hoje();$('preco').value=localStorage.getItem('preco')||'';
+ await carregar();aba('acerto');
+}
+async function carregar(){
+ const{data,error}=await sb.from('rotas').select('*,pontos_especiais(*)').eq('ativa',true).order('nome');
+ if(error){$('msg').textContent='Erro ao carregar rotas: '+error.message;return}
+ rotas=data;$('rota').innerHTML=rotas.map(r=>`<option value="${r.id}">${esc(r.nome)}</option>`).join('');
+ listarRotas();abrir();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>aba(b.dataset.a));
+function aba(a){
+ ['acerto','sabado','rotas'].forEach(x=>$('v-'+x).hidden=x!==a);
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.a===a));
+ if(a==='sabado')fechamento();
+}
+
+// ---------- Acerto ----------
+async function abrir(){
+ R=rotas.find(r=>r.id===$('rota').value);E={};D=[];
+ ['vg','din','pix','obs'].forEach(k=>$(k).value='');$('msg').textContent='';
+ if(!R){$('info').textContent='Nenhuma rota cadastrada.';$('esp').innerHTML='';desenhar();return}
+ $('info').textContent=`Serviço ${brl(cent(R.servico))} · comissão ${R.comissao}%`+(R.praca?` · ${R.praca}`:'');
+ const{data:a}=await sb.from('acertos').select('*').eq('rota_id',R.id).eq('data',$('data').value).maybeSingle();
+ if(a){$('vg').value=a.vendas;$('preco').value=a.preco;$('din').value=a.dinheiro;$('pix').value=a.pix;$('obs').value=a.obs||'';D=a.descontos||[];(a.especiais||[]).forEach(x=>E[x.id]=x.v);$('msg').textContent='Acerto já salvo nesta data. Ao salvar de novo, ele será substituído.'}
+ $('esp').innerHTML=R.pontos_especiais.map(p=>`<label>${esc(p.nome)} (${p.comissao}%)<input type="number" min="0" step="1" inputmode="numeric" data-e="${p.id}" value="${E[p.id]??''}"></label>`).join('');
+ desenhar();somar();
+}
+function desenhar(){$('desc').innerHTML=D.map((x,i)=>`<div class="row"><input data-j="${i}" data-k="t" value="${esc(x.t)}" placeholder="O que foi comprado"><input type="number" min="0" step="0.01" data-j="${i}" data-k="v" value="${x.v}" placeholder="R$"><label style="padding:0;justify-content:center;cursor:pointer">${x.f?`<img src="${x.f}" alt="Nota" style="height:36px;border-radius:4px">`:'📷'}<input type="file" accept="image/*" data-j="${i}" hidden></label><button data-y="${i}" aria-label="Remover">×</button></div>`).join('')}
+function somar(){
+ if(!R)return;const pr=cent($('preco').value);let q=+$('vg').value||0,bruto=q*pr,com=Math.round(bruto*R.comissao/100);const esp=[];
+ R.pontos_especiais.forEach(p=>{const v=Math.max(0,Math.floor(+E[p.id]||0)),b=v*pr;q+=v;bruto+=b;com+=Math.round(b*p.comissao/100);esp.push({id:p.id,n:p.nome,c:p.comissao,v})});
+ const dc=D.reduce((s,x)=>s+cent(x.v),0),sv=cent(R.servico),dever=bruto-com-sv-dc,rec=cent($('din').value)+cent($('pix').value),dif=rec-dever;
+ calc={q,esp,dever,rec,dif,dc};
+ $('res').innerHTML=`<label>${q} vendas<b>${brl(bruto)}</b></label><label>Comissão dos pontos<b>− ${brl(com)}</b></label><label>Serviço do motoboy<b>− ${brl(sv)}</b></label>${dc?`<label>Descontos com nota<b>− ${brl(dc)}</b></label>`:''}`;
+ $('dever').textContent=brl(dever);
+ $('dif').textContent=$('din').value===''&&$('pix').value===''?'':dif===0?'Bateu':(dif<0?'Faltam ':'Sobram ')+brl(Math.abs(dif));
+ $('dif').style.color=dif<0?'var(--bad)':'var(--ac)';
+}
+$('rota').onchange=$('data').onchange=abrir;
+['preco','vg','din','pix'].forEach(k=>$(k).oninput=somar);
+$('esp').oninput=e=>{E[e.target.dataset.e]=e.target.value;somar()};
+$('desc').oninput=e=>{const j=e.target.dataset.j;if(j!==undefined&&e.target.dataset.k){D[j][e.target.dataset.k]=e.target.value;somar()}};
+$('desc').onclick=e=>{const y=e.target.dataset.y;if(y!==undefined){D.splice(+y,1);desenhar();somar()}};
+$('addd').onclick=()=>{D.push({t:'',v:'',f:''});desenhar()};
+$('desc').onchange=e=>{const f=e.target.files&&e.target.files[0],j=e.target.dataset.j;if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);D[j].f=c.toDataURL('image/jpeg',.7);desenhar()};im.src=rd.result};rd.readAsDataURL(f)};
+$('salvar').onclick=async()=>{
+ if(!R||!calc.q){$('msg').textContent='Digite as vendas antes de salvar.';return}
+ if($('din').value===''&&$('pix').value===''){$('msg').textContent='Informe o dinheiro ou o Pix recebido.';return}
+ if(!$('preco').value){$('msg').textContent='Informe o preço da cartela.';return}
+ $('salvar').disabled=true;
+ const row={rota_id:R.id,data:$('data').value,preco:+$('preco').value,vendas:+$('vg').value||0,especiais:calc.esp,descontos:D,obs:$('obs').value.trim()||null,dinheiro:+$('din').value||0,pix:+$('pix').value||0,servico:R.servico,comissao:R.comissao,a_entregar:calc.dever/100,diferenca:calc.dif/100};
+ const{error}=await sb.from('acertos').upsert(row,{onConflict:'rota_id,data'});
+ $('salvar').disabled=false;
+ if(error){$('msg').textContent='Não salvou: '+error.message;return}
+ localStorage.setItem('preco',$('preco').value);$('msg').textContent='Acerto salvo.';
+};
+
+// ---------- Fechamento do sábado ----------
+$('sdata').onchange=fechamento;
+async function fechamento(){
+ const{data,error}=await sb.from('acertos').select('*,rotas(nome,praca)').eq('data',$('sdata').value);
+ if(error){$('sres').innerHTML=`<p class="er">${esc(error.message)}</p>`;return}
+ const ok=new Set(data.map(a=>a.rota_id)),falta=rotas.filter(r=>!ok.has(r.id));
+ const tot=l=>l.reduce((s,a)=>s+cent(a.a_entregar),0),rec=l=>l.reduce((s,a)=>s+cent(a.dinheiro)+cent(a.pix),0);
+ const pracas=[...new Set(data.map(a=>a.rotas.praca||'Sem praça'))];
+ let h=`<div class="tot"><div>${data.length} de ${rotas.length} rotas fechadas</div><div>A entregar ${brl(tot(data))} · recebido ${brl(rec(data))}</div><div class="big" style="color:${rec(data)<tot(data)?'var(--bad)':'var(--ac)'}">${rec(data)===tot(data)?'Tudo bateu':(rec(data)<tot(data)?'Faltam ':'Sobram ')+brl(Math.abs(rec(data)-tot(data)))}</div></div>`;
+ pracas.forEach(p=>{const l=data.filter(a=>(a.rotas.praca||'Sem praça')===p);h+=`<h2>${esc(p)}: ${brl(rec(l))} de ${brl(tot(l))}</h2>`+l.map(a=>{const d=cent(a.diferenca);return`<div class="it"><b>${esc(a.rotas.nome)}</b><br>A entregar ${brl(cent(a.a_entregar))} · recebido ${brl(cent(a.dinheiro)+cent(a.pix))}<br><b style="color:${d<0?'var(--bad)':'var(--ac)'}">${d===0?'Bateu':(d<0?'Falta ':'Sobra ')+brl(Math.abs(d))}</b>${a.obs?`<br><small>${esc(a.obs)}</small>`:''}</div>`}).join('')});
+ if(falta.length)h+=`<h2>Ainda sem acerto (${falta.length})</h2>`+falta.map(r=>`<div class="it">${esc(r.nome)}</div>`).join('');
+ $('sres').innerHTML=h;
+}
+
+// ---------- Cadastro de rotas (admin) ----------
+function listarRotas(){$('lrotas').innerHTML=rotas.map(r=>`<div class="it"><b>${esc(r.nome)}</b> ${esc(r.praca||'')}<br><small>${esc(r.motoboy||'')} · serviço ${brl(cent(r.servico))} · comissão ${r.comissao}%</small>${r.pontos_especiais.map(p=>`<div class="top"><small>${esc(p.nome)}: ${p.comissao}%</small><button data-dp="${p.id}">×</button></div>`).join('')}<div class="top" style="margin-top:6px"><button data-ed="${r.id}">Editar valores</button><button data-pt="${r.id}">+ Ponto especial</button><button data-rm="${r.id}">Remover</button></div></div>`).join('')||'<p>Nenhuma rota ainda.</p>'}
+$('rf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
+ const{error}=await sb.from('rotas').insert({nome:f.get('nome').trim(),praca:f.get('praca').trim()||null,motoboy:f.get('motoboy').trim()||null,servico:+f.get('servico'),comissao:+f.get('comissao')});
+ if(error)return alert('Não cadastrou: '+error.message);e.target.reset();e.target.comissao.value=10;carregar()};
+$('lrotas').onclick=async e=>{const d=e.target.dataset;let er;
+ if(d.dp){if(!confirm('Remover este ponto?'))return;({error:er}=await sb.from('pontos_especiais').delete().eq('id',d.dp))}
+ else if(d.rm){if(!confirm('Remover esta rota? Os acertos antigos continuam salvos.'))return;({error:er}=await sb.from('rotas').update({ativa:false}).eq('id',d.rm))}
+ else if(d.pt){const n=prompt('Nome do ponto:');if(!n)return;const c=prompt('Comissão desse ponto (%):');if(c===null||c==='')return;({error:er}=await sb.from('pontos_especiais').insert({rota_id:d.pt,nome:n.trim(),comissao:+c.replace(',','.')}))}
+ else if(d.ed){const r=rotas.find(x=>x.id===d.ed),s=prompt('Serviço do motoboy (R$):',r.servico),c=prompt('Comissão padrão (%):',r.comissao);if(s===null||c===null)return;({error:er}=await sb.from('rotas').update({servico:+s.replace(',','.'),comissao:+c.replace(',','.')}).eq('id',d.ed))}
+ else return;
+ if(er)alert('Erro: '+er.message);carregar()};
+init();
+</script>
+</body>
+</html>
